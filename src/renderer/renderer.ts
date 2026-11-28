@@ -1642,8 +1642,22 @@ export class Renderer {
         }
         const physicalAddress = DoubleWord.fromNumber(targetAddress - targetAddress % this.ramBlockSize);
 
-        const blocksBefore: number = this.ramDataRepresentation === "UTF-8" ? 5 : Math.min(5, Math.floor(physicalAddress / this.ramBlockSize));
-        const blocksAfter: number = this.ramDataRepresentation === "UTF-8" ? 12 : 6;
+        let blocksBefore: number;
+        let blocksAfter: number;
+
+        switch (this.ramDataRepresentation) {
+            case "UTF-8":
+                blocksBefore = 5;
+                blocksAfter = 12;
+                break;
+            case "ASSEMBLY":
+                blocksBefore = 9;
+                blocksAfter = 24;
+                break;
+            default:
+                blocksBefore = 5;
+                blocksAfter = 6;
+        }
 
         const startAddress = Math.max(0, physicalAddress - (blocksBefore * this.ramBlockSize));
         const endAddress = Math.min(physicalAddress + (blocksAfter * this.ramBlockSize) - 1,  DoubleWord.MAX_POSITIVE_NUMBER + (this.ramBlockSize - (DoubleWord.MAX_POSITIVE_NUMBER % this.ramBlockSize)) - 1);
