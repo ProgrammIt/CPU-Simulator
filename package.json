@@ -7,7 +7,7 @@
   "scripts": {
     "test": "jest",
     "start": "electron-forge start -- --ozone-platform=x11",
-    "profile": "electron --inspect=9229 --ozone-platform=x11 .webpack/main",
+    "profile": "electron-forge start --inspect-electron -- --ozone-platform=x11",
     "package": "electron-forge package",
     "make": "electron-forge make",
     "lint": "eslint",

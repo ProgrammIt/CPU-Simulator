@@ -144,7 +144,7 @@ export class MemoryManagementUnit {
      */
     public invalidateTLB(): void {
         this._tlb.clear();
-        this._tlbHasChanged = true;
+        this._tlbHasChanged = this._cpu.debugKernel || this._cpu.flags.isInUserMode();
     }
 
     /**
@@ -225,7 +225,7 @@ export class MemoryManagementUnit {
 
         const pageNumber = PageNumber.fromVirtualAddress(virtualAddress);
         let pageTableEntry: PageTableEntry = disableTlb ? this.findPageTableEntry(virtualAddress) : this._tlb.get(pageNumber) ?? this.findPageTableEntry(virtualAddress);
-        const pageTableEntryFlags: PageTableEntryFlags = PageTableEntry.getFlags(pageTableEntry);
+        let pageTableEntryFlags: PageTableEntryFlags = PageTableEntry.getFlags(pageTableEntry);
 
         // Check if a page frame is connected to the page to which the specified virtual address refers.
         if (!PageTableEntryFlags.isPresent(pageTableEntryFlags)) {
@@ -252,7 +252,7 @@ export class MemoryManagementUnit {
         
         if (attemptsToWrite && !PageTableEntryFlags.hasChanged(pageTableEntryFlags)) {
             // Set changed flag bit.
-            PageTableEntryFlags.setChangedFlagBit(pageTableEntryFlags, 1);
+            pageTableEntryFlags = PageTableEntryFlags.setChangedFlagBit(pageTableEntryFlags, 1);
             pageTableEntry = PageTableEntry.fromFlagAndFrameNumber(pageTableEntryFlags, PageTableEntry.getFrameNumber(pageTableEntry));
             // Update flag bits of page table entry in memory as well.
             this._cpu.mainMemory.writeDoubleWordTo(this.findPageTableEntryPhysicalAddress(virtualAddress), pageTableEntry);
@@ -262,7 +262,7 @@ export class MemoryManagementUnit {
         // Update or insert the physical memory address into the Translation Lookaside Buffer.
         if (!disableTlb && (!this._tlb.has(pageNumber) || updatedPageTable)) {
             this._tlb.insert(pageNumber, pageTableEntry);
-            this._tlbHasChanged = true;
+            this._tlbHasChanged = this._cpu.debugKernel || this._cpu.flags.isInUserMode();
         }
 
         return PhysicalAddress.fromPageTableEntryAndVirtualAddress(pageTableEntry, virtualAddress);
