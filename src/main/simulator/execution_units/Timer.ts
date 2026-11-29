@@ -12,6 +12,7 @@ export class Timer {
     
     private readonly timers: Map<number, number>;
 
+    private instructionCount: number = 0;
     private readyID: number = 0;
 
     public constructor(core: CPUCore) {
@@ -20,19 +21,18 @@ export class Timer {
     }
 
     public addTimer(id: number, time: number) {
-        
-        this.timers.set(id, time);
+        this.timers.set(id, (this.instructionCount + time) >>> 0);
     }
 
     public countDown() {
+        this.instructionCount = (this.instructionCount + 1) >>> 0;
+
         for (const [k, v] of this.timers) {
-            if (v === 1) {
+            if (((this.instructionCount - v) | 0) >= 0) {
                 this.readyID = k;
                 this.timers.delete(k);
                 this.core.triggertExternalInterrupt(InterruptNumbers.TIMER);
-                continue;
             }
-            this.timers.set(k, v - 1);
         }
     }
 

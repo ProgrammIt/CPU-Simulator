@@ -10,7 +10,7 @@ import { GUILogger } from "../main/simulator/GUILogger";
 describe("Test ALU", () => {
     let debugLogger: DebugLogger;
     let guiLogger: GUILogger;
-    const mainMemory = new RAM(DoubleWord.SIZE);
+    const mainMemory = new RAM();
     let cpu: CPUCore;
     let alu: ArithmeticLogicUnit;;
 

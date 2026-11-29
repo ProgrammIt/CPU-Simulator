@@ -14,7 +14,7 @@ import { DataSizes } from "../types/enumerations/DataSizes";
 describe("Read from and write to main memory using MMU as proxy", () => {
     let debugLogger: DebugLogger;
     let guiLogger: GUILogger;
-    const mainMemory = new RAM(DoubleWord.SIZE);
+    const mainMemory = new RAM();
     let cpu: CPUCore;
     let mmu: MemoryManagementUnit;
 
