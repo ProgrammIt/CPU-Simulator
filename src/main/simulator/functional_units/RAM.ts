@@ -6,16 +6,15 @@ import { PhysicalAddress } from "../../../types/binary/PhysicalAddress";
 import { AddressOutOfRangeError } from "../../../types/errors/AddressOutOfRangeError";
 
 export class RAM {
-    private readonly capacity: number;
+    private static readonly capacity: number = 2**DoubleWord.NUMBER_OF_BITS;
     private readonly _cells: Map<FrameNumber, DataView>
 
     /**
      * This method constructs an instance of the RAM class.
      * @param capacity The max. capacity of this instance of the RAM class.
      */
-    public constructor(capacity: number) {
+    public constructor() {
         this._cells = new Map<FrameNumber, DataView>();
-        this.capacity = capacity;
     }
 
     /**
@@ -25,10 +24,6 @@ export class RAM {
      * @param data Doubleword-sized data to write.
      */
     public writeDoubleWordTo(physicalAddress: PhysicalAddress, data: DoubleWord): void {
-        if ((physicalAddress + 3) >>> 0 >= this.capacity) {
-            throw new AddressOutOfRangeError(`Memory address out of range [0, ${this.capacity.toString()}].`)
-        }
-
         const frameOffset = FrameOffset.fromPhysicalAddress(physicalAddress);
         if (frameOffset + 3 >= FrameOffset.MAX_POSITIVE_NUMBER) {
             this.writeByteTo(physicalAddress, DoubleWord.getFirstByte(data));
@@ -59,10 +54,6 @@ export class RAM {
      * @param data Byte-sized data to write to the specified pyhsical memory address.
      */
     public writeByteTo(physicalAddress: PhysicalAddress, data: Byte): void {
-        if (physicalAddress >= this.capacity) {
-            throw new AddressOutOfRangeError(`Memory address out of range [0, ${this.capacity.toString()}].`)
-        }
-
         const frameNumber = FrameNumber.fromPhysicalAddress(physicalAddress);
         let frame = this._cells.get(frameNumber);
 
@@ -84,10 +75,6 @@ export class RAM {
      * @returns Doubleword-sized binary data.
      */
     public readDoublewordFrom(physicalAddress: PhysicalAddress): DoubleWord {
-        if ((physicalAddress + 3) >>> 0 >= this.capacity) {
-            throw new AddressOutOfRangeError(`Memory address out of range [0, ${this.capacity.toString()}].`)
-        }
-
         const frameOffset = FrameOffset.fromPhysicalAddress(physicalAddress)
         if (frameOffset + 3 >= FrameOffset.MAX_POSITIVE_NUMBER) {
             const b1 = this.readByteFrom(physicalAddress);
@@ -109,10 +96,6 @@ export class RAM {
      * @returns The byte-sized data found at the specified address.
      */
     public readByteFrom(physicalAddress: PhysicalAddress): Byte {
-        if ((physicalAddress + 3) >>> 0 >= this.capacity) {
-            throw new AddressOutOfRangeError(`Memory address out of range [0, ${this.capacity.toString()}].`)
-        }
-
         const frame = this._cells.get(FrameNumber.fromPhysicalAddress(physicalAddress));
         return frame?.getUint8(FrameOffset.fromPhysicalAddress(physicalAddress)) as Byte ?? Byte.ZERO
     }

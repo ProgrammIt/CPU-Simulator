@@ -310,55 +310,85 @@ export class CPUCore {
         return this._virtualizationEnabled;
     }
 
+    public executedInstructions: number = 0;
+
 
     /**
      * This method performs a single user instruction cycle.
      */
     public cycle(): void {
 
-        let executedInstructions = 0;
+        this.executedInstructions = 0;
 
-        while (true) {
-            if (this.flags.interrupt && this.interruptQueue.length !== 0) {
+        do {
+            if (this.interruptQueue.length !== 0 && this.flags.interrupt) {
                 try {            
                     this.handleInterrupt(this.interruptQueue.shift()!);
                 } catch(error) {
                     if (error instanceof BreakpointError) {
                         return;
-                    } else {
-                        throw error;
                     }
+                    
+                    throw error;
                 }
             }
-
-            const wasInUserMode = this.flags.isInUserMode();
 
             // run one internal cycle handling one instruction
-            try {
-                this.internalCycle();
-            } catch {
-                 // Intruction will not be re-executed so count down the timers if in user mode
-                if (wasInUserMode && this._runStatus === RunStatus.Running) {
-                    this.timer.countDown();
-                    this.periodicTimer.countDown();
+            try {            
+                this.fetch();
+                this.decode();
+                this.execute();
+            } catch(error) {
+                if (error instanceof ExceptionError) {
+                    this.handleInterrupt(error.interruptNumber);
+                } else {
+                    if (!(error instanceof BreakpointError)) {
+                       this.logToLogger("Simulation halted due to an internal error: " + this.errorToString(error));
+                    }
+                    this._runStatus = RunStatus.Halted;
+                    return;
                 }
-                return;
             }
 
-            // If the previous instruction was executed in user mode, then count down the timers
-            if (wasInUserMode) {
+            const isInUserMode = this.flags.isInUserMode();
+
+            // Check for breakpoints triggered by the current instruction
+            if (isInUserMode || this.debugKernel) {
+                let hitBreakpoint = false;
+
+                switch (this.executionStepping) {
+                    case ProgramExecutionStepping.PROCESS_EXIT:
+                        hitBreakpoint = this._programExited;
+                        this._programExited = false;
+                        break;
+                    case ProgramExecutionStepping.TLB_CHANGE:
+                        hitBreakpoint = this.mmu.consumeTLBChangeState();
+                        break;
+                }
+
+                if (hitBreakpoint) {
+                    // Intruction will not be re-executed so count down the timers if in user mode
+                    if (isInUserMode && this._runStatus === RunStatus.Running) {
+                        this.timer.countDown();
+                        this.periodicTimer.countDown();
+                    }
+                    return;
+                }
+            }
+    
+
+            // if in user mode count down the timers
+            if (isInUserMode) {
                 this.timer.countDown();
                 this.periodicTimer.countDown();
             }
 
-            // Failsafe to prevent loop if no breakpoint exists
-            executedInstructions += wasInUserMode || this.debugKernel ? 1 : 0 
+            // Failsafe to prevent infinite loop if no breakpoint exists
+            this.executedInstructions += isInUserMode || this.debugKernel ? 1 : 0 
 
-            if (executedInstructions >= this.MAX_INSTRUCTIONS_PER_CYCLE) {
-                this.logToLogger("Cycle limit reached. No breakpoint found for the selected stepping mode!");
-                return;
-            }
-        }
+        } while(this.executedInstructions < this.MAX_INSTRUCTIONS_PER_CYCLE);
+
+        this.logToLogger("Cycle limit reached. No breakpoint found for the selected stepping mode!");
     }
 
     /**
@@ -397,50 +427,12 @@ export class CPUCore {
 
             if (this.mmu.pageFaultAddress === undefined)
             {
-                throw new Error("Page Fault happent but the did not provide the address that failed");
+                throw new Error("Page Fault happent but the MMU did not provide the address that failed");
             }
             // Write the "bad" address onto the interrupt STACK.
             this.esp.content = DoubleWord.fromNumber(this.esp.content - 4);
             this.mmu.writeDoublewordTo(this.esp.content, this.mmu.pageFaultAddress, false);
             this.mmu.pageFaultAddress = undefined;
-        }
-    }
-
-    /**
-     * This method performs a single instruction cycle.
-     * @returns The run status.
-     */
-    private internalCycle(): void {
-        try {            
-            this.fetch();
-            this.decode();
-            this.execute();
-        } catch(error) {
-            if (error instanceof ExceptionError) {
-                this.handleInterrupt(error.interruptNumber);
-            } else if (error instanceof BreakpointError) {
-                this._runStatus = RunStatus.Halted;
-                throw error;
-            } else {
-                this._debugLogger.push(this.errorToString(error));
-            }
-        }
-
-        // Check for breakpoints triggered by the current instruction
-        if (this.debugKernel || this.flags.isInUserMode()) {
-            switch (this.executionStepping) {
-                case ProgramExecutionStepping.PROCESS_EXIT:
-                    if (this._programExited) {
-                        this._programExited = false;
-                        throw new BreakpointError();
-                    }
-                    break;
-                case ProgramExecutionStepping.TLB_CHANGE:
-                    if (this._breakpoints.has(this._currentPhysicalAddress)) {
-                        throw new BreakpointError();
-                    }
-                    break;
-            }
         }
     }
 
@@ -459,7 +451,6 @@ export class CPUCore {
      * This method decodes or analyses the instruction found in the EIR register and prepares execution.
      */
     private decode(): void {
-        const resetPointer = DoubleWord.fromNumber(this.eip.content - 4);
         // Split instruction into its components.
         const encodedOpCode: Byte =  DoubleWord.getFirstByte(this.eir.content);
         
@@ -493,6 +484,8 @@ export class CPUCore {
 
         let decodedSecondOperandType: EncodedOperandTypes = encodedSecondOperandType as EncodedOperandTypes;
    
+        const resetPointer = DoubleWord.fromNumber(this.eip.content - 4);
+
         let decodedFirstOperand: InstructionOperand | null;
         let decodedSecondOperand: InstructionOperand | null;
 
@@ -577,7 +570,7 @@ export class CPUCore {
         this._decodedInstruction.operand1 = decodedFirstOperand;
         this._decodedInstruction.operand2 = decodedSecondOperand;
 
-        if ((DebugLogger.isLoggingEnabled() || this.flags.isInUserMode() || this.debugKernel) && this._runStatus === RunStatus.Running) {
+        if ((DebugLogger.logging || this.debugKernel || this.flags.isInUserMode()) && this._runStatus === RunStatus.Running) {
             let logText = this.getLogText(OpCode[decodedOpCode])
 
             if (this.flags.isInKernelMode()) {
@@ -587,9 +580,9 @@ export class CPUCore {
             }
 
 
-            if (this.flags.isInUserMode() || this.debugKernel) {                                
+            if (this.debugKernel || this.flags.isInUserMode()) {                                
                 this.logToLogger(logText);
-            } else if (DebugLogger.isLoggingEnabled()) {
+            } else if (DebugLogger.logging) {
                 this._debugLogger.push(logText);
             }
         }
@@ -831,7 +824,7 @@ export class CPUCore {
                 throw new ExceptionError(InterruptNumbers.INVALID_OPCODE);
         }
 
-        if (DebugLogger.isLoggingEnabled()) {
+        if (DebugLogger.logging) {
 
             try {
                 if (this.esp.content <= 0xFFFFFFFC) {
@@ -2350,8 +2343,8 @@ export class CPUCore {
      * @throws {ExceptionError} If an exception was generated
      */
     private cli(): void {
-        // Check whether CPU is in kernel mode.
-        if (!this.flags.isInKernelMode()) {
+        // Check whether CPU is in user mode.
+        if (this.flags.isInUserMode()) {
             // CPU is not in kernel mode.
             throw new ExceptionError(InterruptNumbers.GENERAL_PROTECTION_FAULT);
         }
@@ -2363,8 +2356,8 @@ export class CPUCore {
      * This enables the CPU to handle software interrupts.
      */
     private sti(): void {
-        // Check whether CPU is in kernel mode.
-        if (!this.flags.isInKernelMode()) {
+        // Check whether CPU is in user mode.
+        if (this.flags.isInUserMode()) {
             // CPU is not in kernel mode.
             throw new ExceptionError(InterruptNumbers.GENERAL_PROTECTION_FAULT);
         }
@@ -2380,8 +2373,8 @@ export class CPUCore {
      * @throws {ExceptionError} If an exception was generated
      */
     private pushf(): void {
-        // Check whether CPU is in kernel mode.
-        if (!this.flags.isInKernelMode()) {
+        // Check whether CPU is in user mode.
+        if (this.flags.isInUserMode()) {
             // CPU is not in kernel mode.
             throw new ExceptionError(InterruptNumbers.GENERAL_PROTECTION_FAULT);
         }
@@ -2402,8 +2395,8 @@ export class CPUCore {
      * @throws {ExceptionError} If an exception was generated
      */
     private popf(): void {
-        // Check whether CPU is in kernel mode.
-        if (!this.flags.isInKernelMode()) {
+        // Check whether CPU is in user mode.
+        if (this.flags.isInUserMode()) {
             // CPU is not in kernel mode.
             throw new ExceptionError(InterruptNumbers.GENERAL_PROTECTION_FAULT);
         }
@@ -2615,8 +2608,8 @@ export class CPUCore {
      * @throws {ExceptionError} If the CPU is not in kernel mode when this mehtod is called.
      */
     public iret(): void {
-        // Check whether CPU is in kernel mode.
-        if (!this.flags.isInKernelMode()) {
+        // Check whether CPU is in user mode.
+        if (this.flags.isInUserMode()) {
             // CPU is not in kernel mode.
             throw new ExceptionError(InterruptNumbers.GENERAL_PROTECTION_FAULT);
         }
@@ -2689,7 +2682,9 @@ export class CPUCore {
      * @throws {ExceptionError} If an exception was generated
      */
     private sysexit(): void {
-        if (!this.flags.isInKernelMode()) {
+        // Check whether CPU is in user mode.
+        if (this.flags.isInUserMode()) {
+            // CPU is not in kernel mode.
             throw new ExceptionError(InterruptNumbers.GENERAL_PROTECTION_FAULT);
         }
         // Return from the systems subroutine by calling the RET operation.
@@ -2711,8 +2706,8 @@ export class CPUCore {
      * @throws {ExceptionError} If an exception was generated
      */
     private invtlb(): void {
-        // Check whether CPU is in kernel mode.
-        if (!this.flags.isInKernelMode()) {
+        // Check whether CPU is in user mode.
+        if (this.flags.isInUserMode()) {
             // CPU is not in kernel mode.
             throw new ExceptionError(InterruptNumbers.GENERAL_PROTECTION_FAULT);
         }

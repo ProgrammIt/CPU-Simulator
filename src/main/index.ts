@@ -289,7 +289,6 @@ const createWindow = (): void => {
 	}
 	
 	const simulator = SimulationController.getInstanceOrCreate(
-		DoubleWord.SIZE,
 		pathToLanguageDefinition,
 		pathToOSFilesystem,
 		!app.isPackaged

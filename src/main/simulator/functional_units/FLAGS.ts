@@ -215,10 +215,7 @@ export class FLAGS extends Register<Byte> {
      * @returns True if the CPU is currently in user mode, otherwise false.
      */
     public isInUserMode(): boolean {
-        return (
-            Byte.getBit(this._content, FLAGS.POS_CPL_MSB_BIT) === 1 &&
-            Byte.getBit(this._content, FLAGS.POS_CPL_LSB_BIT) === 1
-        );
+        return Byte.getBitRange(this._content, FLAGS.POS_CPL_MSB_BIT, FLAGS.POS_CPL_LSB_BIT + 1 as Byte.BitIndex) === 0b11 as Byte;
     }
 
     /**
@@ -226,14 +223,11 @@ export class FLAGS extends Register<Byte> {
      * @returns True if the CPU is currently in kernel mode, otherwise false.
      */
     public isInKernelMode(): boolean {
-        return (
-            Byte.getBit(this._content, FLAGS.POS_CPL_MSB_BIT) === 0 &&
-            Byte.getBit(this._content, FLAGS.POS_CPL_LSB_BIT) === 0
-        );
+        return Byte.getBitRange(this._content, FLAGS.POS_CPL_MSB_BIT, FLAGS.POS_CPL_LSB_BIT + 1 as Byte.BitIndex) === Byte.ZERO;
     }
 
     /**
-     * This method sets the CPL flag bits to a binary 3.
+     * This method sets the CPL flag bits to a binary 1.
      * @returns 
      */
     public enterUserMode() {
@@ -249,5 +243,4 @@ export class FLAGS extends Register<Byte> {
         this._content = Byte.setBit(this._content, FLAGS.POS_CPL_MSB_BIT, 0);
         this._content = Byte.setBit(this._content, FLAGS.POS_CPL_LSB_BIT, 0);
     }
-
 }

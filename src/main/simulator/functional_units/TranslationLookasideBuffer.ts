@@ -3,23 +3,23 @@ import { PageTableEntry } from "../../../types/binary/PageTableEntry";
 
 export class TranslationLookasideBuffer {
 
-    private readonly TLB_ENTRIES = 64;
+    public static readonly TLB_ENTRIES = 64;
 
-    private tlb = new Uint32Array(this.TLB_ENTRIES * 2);
+    private tlb = new Uint32Array(TranslationLookasideBuffer.TLB_ENTRIES * 2);
 
     public constructor() {
-        this.tlb[0] = 1;
+        this.clear();
     }
 
     public insert(pageNumber: PageNumber, entry: PageTableEntry): void {
-        const index = (pageNumber & (this.TLB_ENTRIES - 1)) * 2;
+        const index = (this.hash(pageNumber) & (TranslationLookasideBuffer.TLB_ENTRIES - 1)) * 2;
 
         this.tlb[index] = pageNumber;
         this.tlb[index + 1] = entry;
     }
 
     public get(pageNumber: PageNumber): PageTableEntry | undefined {
-        const index = (pageNumber & (this.TLB_ENTRIES - 1)) * 2;
+        const index = (this.hash(pageNumber) & (TranslationLookasideBuffer.TLB_ENTRIES - 1)) * 2;
 
         return this.tlb[index] === pageNumber
             ? ((this.tlb[index + 1] >>> 0) as PageTableEntry)
@@ -27,11 +27,17 @@ export class TranslationLookasideBuffer {
     }
 
     public has(pageNumber: PageNumber): boolean {
-        return this.tlb[(pageNumber & (this.TLB_ENTRIES - 1)) * 2] === pageNumber;
+        return this.tlb[(this.hash(pageNumber) & (TranslationLookasideBuffer.TLB_ENTRIES - 1)) * 2] === pageNumber;
     }
 
     public clear(): void {
-        this.tlb.fill(0);
-        this.tlb[0] = 1;
+        this.tlb.fill(PageNumber.MAX_POSITIVE_NUMBER + 1);
+    }
+
+    public hash(pageNumber: PageNumber): number {
+        let result = pageNumber as number;
+        result = (result * 0x45d9f3b) >>> 0;
+        result ^= result >>> 16;
+        return result;
     }
 }

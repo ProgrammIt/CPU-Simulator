@@ -4,19 +4,13 @@ import { dirname } from "node:path";
 
 export class DebugLogger extends AbstractBatchLogger {
 
-    private static readonly logging: boolean = false;
+    public static readonly logging: boolean = false;
 
     private indention: string = "";
 
     private stream: WriteStream | undefined;
 
     private readonly filename: string = `./logs/debug-${new Date().toISOString().slice(0, 19).replace("T", "_").replace(/:/g, "-")}_pid-${process.pid}.log`;
-
-
-    public static isLoggingEnabled(): boolean {
-
-        return DebugLogger.logging;
-    }
 
     public push(message: string) {
         if (!DebugLogger.logging) {

@@ -7,7 +7,7 @@ import { PhysicalAddress } from '../types/binary/PhysicalAddress';
 import { FrameOffset } from '../types/binary/FrameOffset';
 
 describe("Read and write from or to main memory", () => {
-    const mainMemory: RAM = new RAM(DoubleWord.SIZE);
+    const mainMemory: RAM = new RAM();
 
     test("Clear byte", () => {
         mainMemory.writeByteTo(DoubleWord.ZERO, Byte.ZERO);

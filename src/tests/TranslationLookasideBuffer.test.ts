@@ -24,12 +24,10 @@ describe("Test TLB", () => {
     
     test("Insert first entry", () => {
         translationLookasideBuffer.insert(pageNbr1, pageTableEntry1);
-
         expect(translationLookasideBuffer.get(pageNbr1)).toEqual(pageTableEntry1);
     });
 
     test("Get entry", () => {
-        translationLookasideBuffer.get(pageNbr1);
         expect(translationLookasideBuffer.get(pageNbr1)).toEqual(pageTableEntry1);
     });
 
@@ -40,7 +38,6 @@ describe("Test TLB", () => {
     });
 
     test("Get entry", () => {
-        translationLookasideBuffer.get(pageNbr1);
         expect(translationLookasideBuffer.get(pageNbr1)).toEqual(pageTableEntry1);
         expect(translationLookasideBuffer.get(pageNbr2)).toEqual(pageTableEntry2);
     });
@@ -53,9 +50,40 @@ describe("Test TLB", () => {
     });
 
     test("Get entry", () => {
-        translationLookasideBuffer.get(pageNbr1);
         expect(translationLookasideBuffer.get(pageNbr1)).toEqual(pageTableEntry1);
         expect(translationLookasideBuffer.get(pageNbr2)).toEqual(pageTableEntry2);
         expect(translationLookasideBuffer.get(pageNbr3)).toEqual(pageTableEntry3);
+    });
+
+    test("Test Distribution", () => {
+        const distribution = new Uint32Array(TranslationLookasideBuffer.TLB_ENTRIES);
+
+        let min = Infinity;
+        let max = 0;
+
+        for (let page = 0; page < (PageNumber.MAX_POSITIVE_NUMBER + 1); page++) {
+            const index = translationLookasideBuffer.hash(page as PageNumber) & (TranslationLookasideBuffer.TLB_ENTRIES - 1);
+            distribution[index]++;
+        }
+
+        const average = (PageNumber.MAX_POSITIVE_NUMBER + 1) / TranslationLookasideBuffer.TLB_ENTRIES;
+
+        for (const count of distribution) {
+            min = Math.min(min, count);
+            max = Math.max(max, count);
+        }
+
+        console.log(`
+            TLB Hash Distribution Results:
+            ------------------------------
+            Total pages tested:       ${(PageNumber.MAX_POSITIVE_NUMBER + 1).toLocaleString("en-US").replace(/,/g, "_")}
+            Number of TLB entries:    ${TranslationLookasideBuffer.TLB_ENTRIES}
+            Ideal entries per slot:   ${average}
+            Minimum entries per slot: ${min}
+            Maximum entries per slot: ${max}
+            Distribution difference:  ${max - min}
+            Maximum deviation:         ${(Math.max(Math.abs(max - average), Math.abs(min - average)) / average * 100).toFixed(4)}%
+            `);
+
     });
 });

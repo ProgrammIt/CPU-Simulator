@@ -55,16 +55,15 @@ export class SimulationController {
 
     /**
      * Creates a new instance.
-     * @param capacityOfMainMemory The initial capacity of the main memory. This value can not be modified after the simulator started.
      * @param pathToLanguageDefinition The path to the language definition file.
      * @param pathToOSFilesystem The path to the language definition file.
      * @param [processingWidth=DataSizes.DOUBLEWORD] The processing width of the simulated CPU.
      * @param [devMode=false] 
      */
-    private constructor(capacityOfMainMemory: number, pathToLanguageDefinition: string, pathToOSFilesystem: string, processingWidth: DataSizes = DataSizes.DOUBLEWORD, devMode: boolean = false) {
+    private constructor(pathToLanguageDefinition: string, pathToOSFilesystem: string, processingWidth: DataSizes = DataSizes.DOUBLEWORD, devMode: boolean = false) {
         this._debugLogger = new DebugLogger(2000, 500);
-        this._guiLogger = new GUILogger(2000, 100, true);
-        this.mainMemory = new RAM(capacityOfMainMemory);
+        this._guiLogger = new GUILogger(4000, 100);
+        this.mainMemory = new RAM();
         this.pathToOSFilesystem = pathToOSFilesystem;
         this.core = new CPUCore(this.mainMemory, processingWidth, pathToOSFilesystem, this._debugLogger, this._guiLogger);
         this.assembler = new Assembler(pathToLanguageDefinition, pathToOSFilesystem);
@@ -94,9 +93,9 @@ export class SimulationController {
      * @param [devMode=false] 
      * @returns 
      */
-    public static getInstanceOrCreate(capacityOfMainMemory: number, pathToLanguageDefinition: string, pathToOSFilesystem: string, devMode: boolean = false): SimulationController {
+    public static getInstanceOrCreate(pathToLanguageDefinition: string, pathToOSFilesystem: string, devMode: boolean = false): SimulationController {
         if (SimulationController._instance === null) {
-            SimulationController._instance = new SimulationController(capacityOfMainMemory, pathToLanguageDefinition, pathToOSFilesystem, DataSizes.DOUBLEWORD, devMode);
+            SimulationController._instance = new SimulationController(pathToLanguageDefinition, pathToOSFilesystem, DataSizes.DOUBLEWORD, devMode);
             SimulationController._instance.bootKernel();
         }
         return SimulationController._instance;
@@ -137,9 +136,10 @@ export class SimulationController {
         const metatdata: ProgramMetadata = ProgramMetadata.fromBuffer(buffer);
         
         // load text segment
+        let codeStartAddress = ProgramMetadata.getTextSegmentVirtualStartAddress(metatdata); //header position for text segment start address
         const codeFileOffset = ProgramMetadata.getTextSegmentFileOffset(metatdata); //header position for code offset in binary
         const programLength = ProgramMetadata.getTextSegmentSize(metatdata); //header position for program size
-        this.loadSegment(codeFileOffset, programLength, SimulationController.KERNEL_SPACE_START, buffer);
+        this.loadSegment(codeFileOffset, programLength, codeStartAddress, buffer);
 
         // load roData segment
         const roDataStartAddress = ProgramMetadata.getRoDataSegmentVirtualStartAddress(metatdata);
@@ -158,7 +158,7 @@ export class SimulationController {
         const uninitializeDataSegmentLength = ProgramMetadata.getUninitializedDataSegmentSize(metatdata); //header position for data size
         this.loadSegment(0, uninitializeDataSegmentLength, uninitializeDataSegmentStartAddress, Buffer.alloc(uninitializeDataSegmentLength));
         
-        this.core.eip.content = SimulationController.KERNEL_SPACE_START;
+        this.core.eip.content = codeStartAddress;
 
 
         if (!existsSync(this.pathToOSFilesystem + "/os/bin/init.bin"))
